@@ -161,6 +161,86 @@ class EjecucionLista(Base):
         }
 
 
+class CorridaScraping(Base):
+    """Una búsqueda de precios: todos los supermercados (o algunos), con su resultado."""
+
+    __tablename__ = "corridas_scraping"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    inicio = Column(DateTime, default=datetime.now, index=True)
+    fin = Column(DateTime, nullable=True)
+    # programada (el scheduler) o manual (desde la vista de administrador)
+    origen = Column(String(20), nullable=False, default="programada")
+    # en_curso, ok, con_errores, interrumpida
+    estado = Column(String(20), nullable=False, default="en_curso")
+
+    resultados = relationship(
+        "ResultadoScraping",
+        back_populates="corrida",
+        cascade="all, delete-orphan",
+        order_by="ResultadoScraping.id",
+    )
+
+    def to_dict(self, con_detalle: bool = False):
+        resultados = [r.to_dict(con_detalle) for r in self.resultados]
+        return {
+            "id": self.id,
+            "inicio": self.inicio.isoformat() if self.inicio else None,
+            "fin": self.fin.isoformat() if self.fin else None,
+            "segundos": (self.fin - self.inicio).total_seconds()
+            if self.fin and self.inicio
+            else None,
+            "origen": self.origen,
+            "estado": self.estado,
+            "productos": sum(r["productos"] for r in resultados),
+            "cambios_precio": sum(r["cambios_precio"] for r in resultados),
+            "errores": sum(1 for r in resultados if r["estado"] == "error"),
+            "advertencias": sum(r["advertencias"] for r in resultados),
+            "resultados": resultados,
+        }
+
+
+class ResultadoScraping(Base):
+    """Lo que pasó con un supermercado dentro de una corrida."""
+
+    __tablename__ = "resultados_scraping"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    corrida_id = Column(Integer, ForeignKey("corridas_scraping.id"), nullable=False, index=True)
+    supermercado = Column(String(50), nullable=False, index=True)
+    inicio = Column(DateTime, default=datetime.now)
+    fin = Column(DateTime, nullable=True)
+    # ok, advertencias (terminó pero algo falló en el camino), error, sin_productos
+    estado = Column(String(20), nullable=False)
+    productos = Column(Integer, nullable=False, default=0)
+    nuevos = Column(Integer, nullable=False, default=0)
+    cambios_precio = Column(Integer, nullable=False, default=0)
+    error = Column(Text, nullable=True)
+    # avisos del log (categorías que fallaron, etc.), en JSON
+    detalle = Column(Text, nullable=True)
+    advertencias = Column(Integer, nullable=False, default=0)
+
+    corrida = relationship("CorridaScraping", back_populates="resultados")
+
+    def to_dict(self, con_detalle: bool = False):
+        import json
+
+        datos = {
+            "supermercado": self.supermercado,
+            "inicio": self.inicio.isoformat() if self.inicio else None,
+            "fin": self.fin.isoformat() if self.fin else None,
+            "estado": self.estado,
+            "productos": self.productos,
+            "nuevos": self.nuevos,
+            "cambios_precio": self.cambios_precio,
+            "error": self.error,
+            "advertencias": self.advertencias,
+        }
+        if con_detalle:
+            datos["detalle"] = json.loads(self.detalle) if self.detalle else []
+        return datos
+
+
 def _renombrar_tabla_vieja():
     """
     La versión anterior guardaba una fila por producto y por scrapeo en `productos`.

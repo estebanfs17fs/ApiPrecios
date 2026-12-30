@@ -57,6 +57,19 @@ En el router, redirigí los puertos TCP **80** y **8080** a la IP local de esta 
 - Si el proveedor usa CGNAT (la IP WAN del router es 100.64.x.x o privada), la redirección no funciona desde afuera: ahí hay que usar un túnel (Cloudflare Tunnel o Tailscale).
 - No hay HTTPS todavía: hace falta un dominio. Con dominio se agrega un certificado de Let's Encrypt delante del 80.
 
+## Búsqueda diaria de precios
+
+El contenedor `scraper` busca precios todos los días a la hora de `SCRAP_HORA` (producción 05:00, testing 06:30, hora de Uruguay). Cada búsqueda queda registrada con lo que pasó en cada supermercado.
+
+## Vista de administrador
+
+`http://<máquina>/#/admin` (o `:8080/#/admin` en testing). Pide la clave `ADMIN_TOKEN` del `.env` del ambiente; sin clave configurada, la vista queda apagada. Desde ahí:
+
+- Estado: productos por supermercado, cuándo se actualizó cada uno, último error y próxima búsqueda. Botón para buscar precios ahora (todos o algunos).
+- Búsquedas de precios: cada corrida con productos, cambios de precio, avisos y errores por supermercado.
+- Aumentos por período: variación promedio y mediana por supermercado y categoría, y los productos que más subieron o bajaron entre dos fechas.
+- Historial de un producto: gráfico del precio en cada supermercado y cada cambio.
+
 ## Operación
 
 ```bash

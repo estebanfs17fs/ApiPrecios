@@ -1,5 +1,9 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import "@fontsource-variable/instrument-sans";
+import "@fontsource/barlow-condensed/600.css";
+import "@fontsource/barlow-condensed/700.css";
+import Admin, { leerRutaAdmin, type RutaAdmin } from "./admin/Admin";
 import Editor from "./paginas/Editor";
 import MisListas from "./paginas/MisListas";
 import ResultadoLista from "./paginas/Resultado";
@@ -9,10 +13,12 @@ import "./estilos.css";
 type Ruta =
   | { pagina: "inicio" }
   | { pagina: "editor"; id: number | null }
-  | { pagina: "resultado"; id: number; ejecucion: number };
+  | { pagina: "resultado"; id: number; ejecucion: number }
+  | { pagina: "admin"; admin: RutaAdmin };
 
 function leerRuta(): Ruta {
   const partes = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  if (partes[0] === "admin") return { pagina: "admin", admin: leerRutaAdmin(partes.slice(1)) };
   if (partes[0] === "nueva") return { pagina: "editor", id: null };
   if (partes[0] === "lista" && partes[1]) {
     const id = Number(partes[1]);
@@ -34,6 +40,26 @@ function App() {
     window.addEventListener("hashchange", cambio);
     return () => window.removeEventListener("hashchange", cambio);
   }, []);
+
+  if (ruta.pagina === "admin") {
+    return (
+      <>
+        <header className="cabecera cabecera-admin">
+          <a href="#/admin" className="marca">
+            <span className="logo" aria-hidden="true" />
+            Listita
+          </a>
+          <span className="lema">Administración</span>
+          <a href="#/" className="ir-app">
+            Ver la app
+          </a>
+        </header>
+        <main className="contenido ancho">
+          <Admin ruta={ruta.admin} />
+        </main>
+      </>
+    );
+  }
 
   return (
     <>

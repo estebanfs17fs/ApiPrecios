@@ -19,6 +19,7 @@ x-backend: &backend
   restart: unless-stopped
   env_file: ${AMBIENTE}.env
   environment:
+    TZ: America/Montevideo
     DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
   volumes:
     # para copiar una base existente con `precios-uy copiar-db sqlite:////importar/...`
@@ -36,6 +37,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: America/Montevideo
     volumes:
       - db:/var/lib/postgresql/data
     networks: [datos]

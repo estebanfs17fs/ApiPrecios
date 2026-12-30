@@ -43,7 +43,9 @@ class TestScraperRegistry:
     def test_get_all_scrapers_returns_list(self):
         scrapers = get_all_scrapers()
         assert isinstance(scrapers, list)
-        assert len(scrapers) == 8
+        # Kinko y Macromercado no venden online: quedan fuera de la búsqueda de todos
+        assert len(scrapers) == 6
+        assert {s.supermercado for s in scrapers}.isdisjoint({"Kinko", "Macromercado"})
 
     def test_get_all_scrapers_are_instances(self):
         for s in get_all_scrapers():

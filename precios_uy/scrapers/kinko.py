@@ -9,6 +9,8 @@ logger = logging.getLogger(__name__)
 
 class KinkoScraper(ScraperBase):
     supermercado = "Kinko"
+    # sin tienda online: no entra en la búsqueda diaria
+    tiene_tienda = False
 
     def scrapear(self) -> List[ProductoScrapeado]:
         logger.warning(

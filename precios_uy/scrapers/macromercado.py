@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 class MacromercadoScraper(ScraperBase):
     supermercado = "Macromercado"
+    tiene_tienda = False
 
     def scrapear(self) -> List[ProductoScrapeado]:
         logger.warning(

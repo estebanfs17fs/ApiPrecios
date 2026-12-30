@@ -116,6 +116,7 @@ Documentación interactiva en `http://localhost:8000/docs`.
 | `GET/PUT/DELETE /api/listas/{id}` | Ver (con su historial), editar o borrar una lista |
 | `POST /api/listas/{id}/ejecutar` | Compara la lista con los precios de hoy y guarda el resultado |
 | `GET /api/listas/{id}/ejecuciones/{eid}` | Un resultado anterior |
+| `GET /api/admin/...` | Vista de administrador (header `X-Admin-Token`): `resumen`, `corridas`, `corridas/{id}`, `scrapear`, `variaciones`, `productos/{id}/evolucion` |
 | `GET /api/supermercados` | Supermercados con datos |
 | `GET /api/categorias` | Categorías |
 | `POST /api/scrapear` | Lanza el scraping en segundo plano (`force`, `supermercado`) |

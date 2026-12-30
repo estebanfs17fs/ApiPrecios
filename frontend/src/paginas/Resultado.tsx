@@ -98,7 +98,7 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
     <section className="resultado-pagina">
       <div className="titulo-pagina">
         <a href="#/" className="volver">
-          ← Mis listas
+          Mis listas
         </a>
         <a href={`#/lista/${id}`} className="boton fantasma chico">
           Editar lista
@@ -110,8 +110,8 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
         Precios del {fecha(r.ejecucion!.fecha)}
         {esVieja && (
           <>
-            {" · "}
-            <a href={`#/lista/${id}/resultado/${ultima.id}`}>ver la más reciente</a>
+            {". "}
+            <a href={`#/lista/${id}/resultado/${ultima.id}`}>Ver la más reciente</a>
           </>
         )}
       </p>
@@ -237,15 +237,15 @@ function FilaCompra({
             {fila.cantidad} × {p.nombre}
           </span>
           {fila.aproximado && (
-            <span className="etiqueta">parecido a "{pedido}"</span>
+            <span className="nota-parecido">parecido a "{pedido}"</span>
           )}
           <span className="sutil chico bloque">
             {pesos(p.precio)} c/u
             {p.url_producto && (
               <>
-                {" · "}
+                {". "}
                 <a href={p.url_producto} target="_blank" rel="noopener noreferrer">
-                  ver en la web
+                  Ver en la web
                 </a>
               </>
             )}

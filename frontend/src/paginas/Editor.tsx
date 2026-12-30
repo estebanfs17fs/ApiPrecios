@@ -174,7 +174,7 @@ export default function Editor({ id }: { id: number | null }) {
     <section className="editor">
       <div className="titulo-pagina">
         <a href="#/" className="volver">
-          ← Mis listas
+          Mis listas
         </a>
       </div>
 

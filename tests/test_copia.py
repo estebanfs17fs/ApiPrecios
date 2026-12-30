@@ -42,7 +42,14 @@ def origen():
 
 def test_copia_todo_con_ids_e_historial(origen):
     copiadas = copiar_base(origen)
-    assert copiadas == {"productos": 2, "precios": 3, "listas": 1, "ejecuciones_lista": 1}
+    assert copiadas == {
+        "productos": 2,
+        "precios": 3,
+        "listas": 1,
+        "ejecuciones_lista": 1,
+        "corridas_scraping": 0,
+        "resultados_scraping": 0,
+    }
 
     arroz = buscar_productos("arroz")[0]
     assert arroz.precio == 90

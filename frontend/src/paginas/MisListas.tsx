@@ -70,14 +70,14 @@ export default function MisListas() {
             </a>
             <p className="sutil">
               {l.items.length} {l.items.length === 1 ? "producto" : "productos"}
-              {l.supermercados && ` · ${l.supermercados.length} supermercados elegidos`}
+              {l.supermercados && `, en ${l.supermercados.length} supermercados`}
             </p>
             {l.ultima_ejecucion ? (
               <p className="ultima">
                 Última vez ({fecha(l.ultima_ejecucion.fecha)}):{" "}
                 <strong>{pesos(l.ultima_ejecucion.total_optimo)}</strong>
-                {" · "}
-                <a href={`#/lista/${l.id}/resultado/${l.ultima_ejecucion.id}`}>ver</a>
+                {". "}
+                <a href={`#/lista/${l.id}/resultado/${l.ultima_ejecucion.id}`}>Ver el resultado</a>
               </p>
             ) : (
               <p className="sutil">Todavía no la comparaste.</p>

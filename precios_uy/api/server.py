@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from precios_uy.api.admin_routes import router as admin_router
 from precios_uy.api.routes import router
 from precios_uy.config import settings, setup_logging
 from precios_uy.database import init
@@ -35,6 +36,7 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(admin_router)
 
 # Frontend: buscar productos, armar la lista y comparar (http://localhost:8000/)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
