@@ -1,0 +1,90 @@
+# Un ambiente de Listita: datos, backend y frontend en contenedores separados.
+# Se levanta con ./listita.sh <testing|produccion> up, que carga el .env del ambiente.
+#
+# Redes:
+#   datos   -> interna, sin salida a internet: solo la base y quien la usa (api, scraper)
+#   app     -> frontend <-> backend
+#   salida  -> el scraper sale a internet a leer los supermercados
+# Solo el frontend publica un puerto en la máquina; la base y la API no son
+# alcanzables desde afuera de Docker. Cada ambiente tiene sus propias redes y
+# su propio volumen, así testing no ve los datos de producción.
+
+name: listita-${AMBIENTE:?falta AMBIENTE}
+
+x-backend: &backend
+  build:
+    context: ..
+    dockerfile: Dockerfile
+  image: listita-backend:${AMBIENTE}
+  restart: unless-stopped
+  env_file: ${AMBIENTE}.env
+  environment:
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  volumes:
+    # para copiar una base existente con `precios-uy copiar-db sqlite:////importar/...`
+    - ./importar:/importar:ro
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  # --------------------------------------------------------------- datos
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+    networks: [datos]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ------------------------------------------------------------- backend
+  api:
+    <<: *backend
+    command: ["uvicorn", "precios_uy.api.server:app", "--host", "0.0.0.0", "--port", "8000"]
+    networks: [datos, app]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/supermercados')"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # scraping periódico: el mismo código que la API, en su propio contenedor
+  scraper:
+    <<: *backend
+    command: ["precios-uy", "schedule"]
+    networks: [datos, salida]
+
+  # ------------------------------------------------------------ frontend
+  web:
+    build:
+      context: ../frontend
+    image: listita-web:${AMBIENTE}
+    restart: unless-stopped
+    ports:
+      - "${PUERTO_WEB:?falta PUERTO_WEB}:80"
+    networks: [app]
+    depends_on:
+      api:
+        condition: service_healthy
+
+networks:
+  datos:
+    internal: true
+  app: {}
+  salida: {}
+
+volumes:
+  db: {}

@@ -63,10 +63,12 @@ def ejecutar_scraping(supermercados: Optional[List[str]] = None) -> dict:
 
 
 scheduler = BackgroundScheduler()
+# sin next_run_time la primera corrida es recién al cumplirse el intervalo
+_primera = {"next_run_time": datetime.now()} if settings.scrap_al_iniciar else {}
 scheduler.add_job(
     ejecutar_scraping,
     "interval",
     hours=settings.scrap_interval_hours,
     id="scraping_periodico",
-    next_run_time=datetime.now(),
+    **_primera,
 )

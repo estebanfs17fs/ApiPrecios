@@ -1,6 +1,7 @@
-
+import os
 from datetime import datetime
 
+import pytest
 from sqlalchemy import text
 
 from precios_uy import models
@@ -263,6 +264,10 @@ class TestCompararLista:
         assert r["combinacion_optima"]["total"] == 290.0
 
 
+@pytest.mark.skipif(
+    not os.environ.get("TEST_DATABASE_URL", "sqlite").startswith("sqlite"),
+    reason="el esquema viejo solo existió en SQLite",
+)
 class TestMigracionEsquemaViejo:
     def test_migra_tabla_vieja(self, session):
         engine = models.engine

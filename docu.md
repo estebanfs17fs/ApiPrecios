@@ -79,6 +79,10 @@ La app completa está en [`frontend/`](./frontend/README.md): se arma la lista v
 cd frontend && npm install && npm run dev   # http://localhost:5173 (con la API en el 8000)
 ```
 
+### Servidores de testing y producción
+
+[`deploy/`](./deploy/README.md) levanta cada ambiente en contenedores separados (PostgreSQL, API, scraper y frontend), con un firewall que solo deja entrar los puertos del frontend (80 producción, 8080 testing).
+
 ### CLI
 
 ```bash
@@ -89,6 +93,7 @@ precios-uy buscar "dulce de leche"
 precios-uy comparar "arroz 1 kg"       # el mismo producto en cada supermercado
 precios-uy supermercados
 precios-uy renormalizar                # recalcula medidas tras cambiar las reglas de normalización
+precios-uy copiar-db sqlite:///vieja.db # copia todos los datos de otra base a DATABASE_URL
 precios-uy schedule                    # scraping automático cada SCRAP_INTERVAL_HOURS
 ```
 

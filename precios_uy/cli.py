@@ -105,6 +105,24 @@ def renormalizar_cmd():
     click.echo(f"{renormalizar()} productos actualizados")
 
 
+@cli.command("copiar-db")
+@click.argument("origen")
+@click.option("--reemplazar", is_flag=True, help="Vaciar el destino si ya tiene datos")
+def copiar_db(origen, reemplazar):
+    """
+    Copia todos los datos de ORIGEN (una URL de base, p. ej. sqlite:////datos/precios_uy.db)
+    a la base configurada en DATABASE_URL.
+    """
+    from precios_uy.copia import copiar_base
+
+    try:
+        copiadas = copiar_base(origen, reemplazar)
+    except RuntimeError as e:
+        raise click.ClickException(str(e))
+    for tabla, n in copiadas.items():
+        click.echo(f"{tabla}: {n} filas")
+
+
 @cli.command()
 def schedule():
     """Inicia el scheduler para scraping automático cada N horas."""

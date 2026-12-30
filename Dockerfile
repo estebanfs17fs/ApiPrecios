@@ -2,6 +2,11 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# libatomic1: la necesita el node que trae Playwright para instalar Chromium
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY setup.py pyproject.toml ./
 COPY precios_uy/ precios_uy/
 
