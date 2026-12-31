@@ -57,6 +57,8 @@ done
 if [ -n "$red_local" ]; then
   ufw allow from "$red_local" comment "Red local"
 fi
+# Tailscale: tus equipos conectados a tu red privada de Tailscale llegan como desde casa
+ufw allow in on tailscale0 comment "Tailscale"
 
 # --- ufw manda también sobre Docker ---------------------------------------------
 reglas=/etc/ufw/after.rules
