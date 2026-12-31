@@ -45,7 +45,8 @@ sudo ./firewall.sh estado   # reglas y puertos escuchando
 ```
 
 - Todo lo entrante bloqueado salvo 80 y 8080.
-- SSH (22) solo desde la red local, si hay un servidor SSH instalado.
+- Desde la red local se llega a todo (SSH, CasaOS, RustDesk directo); desde internet, solo los puertos de Listita.
+- No limita las salidas, y reinicia Docker al final: no lo corras con una búsqueda de precios en curso.
 - Docker normalmente publica puertos por fuera de ufw. El script agrega las reglas de "ufw-docker" para que ufw también controle a los contenedores. Desde la red local se llega a todo lo publicado; desde internet, solo a 80 y 8080.
 - El archivo original queda en `/etc/ufw/after.rules.antes-de-listita`.
 

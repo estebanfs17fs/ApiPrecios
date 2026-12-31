@@ -5,7 +5,9 @@
 #   sudo ./firewall.sh estado   muestra reglas y qué está escuchando
 #
 # - Entrante: todo bloqueado salvo PUERTOS_WEB (producción 80, testing 8080).
-# - SSH (22) solo desde la red local, si hay un servidor SSH; nunca desde internet.
+# - Desde la red local se llega a todo (SSH, paneles, etc.); desde internet, solo PUERTOS_WEB.
+# - Las salidas no se tocan: RustDesk, actualizaciones y el scraper siguen funcionando.
+# - Reinicia Docker al final: no lo corras mientras haya una búsqueda de precios en curso.
 # - Docker publica puertos saltándose ufw. Se agregan las reglas de "ufw-docker" para
 #   que ufw también mande sobre los contenedores: aunque alguien publique otro puerto
 #   por error, desde internet no se llega.
@@ -50,8 +52,10 @@ for puerto in $PUERTOS_WEB; do
   ufw allow "$puerto/tcp" comment "Listita"
 done
 
-if ss -Htln '( sport = :22 )' | grep -q . && [ -n "$red_local" ]; then
-  ufw allow from "$red_local" to any port 22 proto tcp comment "SSH solo red local"
+# Desde la red de tu casa se sigue llegando a todo (SSH, CasaOS, RustDesk directo...);
+# el bloqueo es para lo que viene de internet.
+if [ -n "$red_local" ]; then
+  ufw allow from "$red_local" comment "Red local"
 fi
 
 # --- ufw manda también sobre Docker ---------------------------------------------
@@ -106,5 +110,5 @@ fi
 ufw status verbose
 escuchando
 echo
-echo "Desde internet entran solo: $PUERTOS_WEB (más SSH desde la red local, si corresponde)."
+echo "Desde internet entran solo: $PUERTOS_WEB. Desde la red local, todo."
 echo "Falta redirigir esos puertos en el router hacia esta máquina."
