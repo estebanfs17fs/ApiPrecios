@@ -111,7 +111,12 @@ export default function Editor({ id }: { id: number | null }) {
     const elegida = it.supermercado
       ? ops.find((o) => o.supermercado === it.supermercado)
       : undefined;
-    return { oferta: elegida ?? ops[0], elegida: !!elegida, mejor: ops[0] };
+    return {
+      oferta: elegida ?? ops[0],
+      elegida: !!elegida,
+      mejor: ops[0],
+      peor: ops[ops.length - 1],
+    };
   };
 
   const estimado = items.reduce((suma, it) => {
@@ -119,6 +124,8 @@ export default function Editor({ id }: { id: number | null }) {
     return oferta ? suma + oferta.precio * it.cantidad : suma;
   }, 0);
   const hayElecciones = items.some((it) => compra(it).elegida);
+  // lo que te ahorrás frente a comprar cada producto en el súper donde está más caro
+  const ahorro = items.reduce((suma, it) => suma + ahorroDe(it.cantidad, compra(it)), 0);
 
   function agregarGrupo(g: Grupo, supermercado?: string) {
     const productoId = g.ofertas[0].id;
@@ -215,13 +222,18 @@ export default function Editor({ id }: { id: number | null }) {
       </div>
 
       <label className="campo-nombre">
-        <span className="visualmente-oculto">Nombre de la lista</span>
-        <input
-          value={nombre}
-          onChange={(e) => setNombre(e.target.value)}
-          placeholder="Nombre de la lista (ej.: Compra de la semana)"
-          maxLength={120}
-        />
+        <span className="campo-nombre-etiqueta">Nombre de la lista</span>
+        <span className="campo-nombre-caja">
+          <input
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            placeholder="Ej.: Compra de la semana"
+            maxLength={120}
+          />
+          <span className="lapiz" aria-hidden="true">
+            ✎
+          </span>
+        </span>
       </label>
 
       {error && <Aviso tipo="error">{error}</Aviso>}
@@ -280,11 +292,14 @@ export default function Editor({ id }: { id: number | null }) {
 
       {items.length > 0 && (
         <div className="pie-editor">
-          <div>
-            <span className="sutil chico">
-              {hayElecciones ? "Estimado con lo que elegiste" : "Estimado comprando lo más barato"}
+          <div className="pie-total" aria-live="polite">
+            <span className="pie-total-etiqueta">
+              {hayElecciones ? "Total de tu compra, con lo que elegiste" : "Total de tu compra"}
             </span>
             <strong className="estimado">{pesos(estimado)}</strong>
+            {ahorro >= 1 && (
+              <span className="ahorro-total">Ahorrás {pesos(ahorro)} frente a lo más caro</span>
+            )}
           </div>
           <div className="acciones">
             <button
@@ -316,6 +331,16 @@ export default function Editor({ id }: { id: number | null }) {
   );
 }
 
+interface Compra {
+  oferta?: Producto;
+  elegida: boolean;
+  mejor?: Producto;
+  peor?: Producto;
+}
+
+const ahorroDe = (cantidad: number, { oferta, peor }: Compra) =>
+  oferta && peor ? Math.max(0, (peor.precio - oferta.precio) * cantidad) : 0;
+
 function FilaItem({
   item: it,
   compra,
@@ -325,13 +350,14 @@ function FilaItem({
   onQuitar,
 }: {
   item: ItemEditor;
-  compra: { oferta?: Producto; elegida: boolean; mejor?: Producto };
+  compra: Compra;
   ofertas: Producto[];
   onCambio: (cambios: Partial<ItemEditor>) => void;
   onElegir: (supermercado: string) => void;
   onQuitar: () => void;
 }) {
   const { oferta, elegida, mejor } = compra;
+  const ahorro = ahorroDe(it.cantidad, compra);
   const extra = oferta && mejor && elegida ? (oferta.precio - mejor.precio) * it.cantidad : 0;
   const puedeAbrir = !it.texto && ofertas.length > 0;
 
@@ -384,7 +410,10 @@ function FilaItem({
                   : "Ver precio"}
             </button>
           )}
-          <span className="item-subtotal">{pesos(oferta.precio * it.cantidad)}</span>
+          <span className="item-precio">
+            <span className="item-subtotal">{pesos(oferta.precio * it.cantidad)}</span>
+            {ahorro >= 1 && <span className="ahorro-item">ahorrás {pesos(ahorro)}</span>}
+          </span>
         </div>
       )}
 

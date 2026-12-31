@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, fecha, pesos, type Fila, type Lista, type Resultado } from "../api";
 import { Aviso } from "../componentes/Aviso";
 import { Historial } from "../componentes/Historial";
@@ -89,6 +89,16 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
   if (!lista || !r) return <p className="sutil">Cargando…</p>;
 
   const optima = r.combinacion_optima;
+  // por producto, lo más caro que sale en algún súper (sin contar los "parecidos")
+  const masCaro = new Map<number, number>();
+  for (const sup of r.supermercados) {
+    for (const f of sup.detalle) {
+      if (f.aproximado) continue;
+      masCaro.set(f.indice, Math.max(masCaro.get(f.indice) ?? 0, f.subtotal));
+    }
+  }
+  const ahorroDe = (f: Fila) => Math.max(0, (masCaro.get(f.indice) ?? f.subtotal) - f.subtotal);
+  const ahorroTotal = optima.detalle.reduce((suma, f) => suma + ahorroDe(f), 0);
   const recomendado = r.supermercados.find((s) => s.supermercado === r.recomendado);
   const ahorro = recomendado ? recomendado.total - optima.total : 0;
   const eligio = optima.detalle.some((f) => f.elegido);
@@ -107,7 +117,7 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
         </a>
       </div>
 
-      <h1>{lista.nombre}</h1>
+      <Nombre lista={lista} onCambio={setLista} />
       <p className="sutil">
         Precios del {fecha(r.ejecucion!.fecha)}
         {esVieja && (
@@ -130,6 +140,11 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
             en {optima.por_supermercado.length}{" "}
             {optima.por_supermercado.length === 1 ? "supermercado" : "supermercados"}
           </span>
+          {ahorroTotal >= 1 && (
+            <span className="ahorro-total grande">
+              Ahorrás {pesos(ahorroTotal)} frente a comprar cada cosa donde está más cara
+            </span>
+          )}
           {extra > 0.5 && (
             <span className="extra-eleccion">
               {pesos(extra)} más que comprando todo donde es más barato
@@ -209,6 +224,7 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
                   key={f.indice}
                   fila={f}
                   pedido={r.items[f.indice].descripcion}
+                  ahorro={ahorroDe(f)}
                   tildado={tildes.has(`${s.supermercado}-${f.indice}`)}
                   onTildar={() => tildar(`${s.supermercado}-${f.indice}`)}
                 />
@@ -267,14 +283,82 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
   );
 }
 
+function Nombre({ lista, onCambio }: { lista: Lista; onCambio: (l: Lista) => void }) {
+  const [editando, setEditando] = useState(false);
+  const [nombre, setNombre] = useState(lista.nombre);
+  const [error, setError] = useState<string | null>(null);
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault();
+    const nuevo = nombre.trim();
+    if (!nuevo || nuevo === lista.nombre) {
+      setEditando(false);
+      return;
+    }
+    try {
+      const actualizada = await api.actualizar(lista.id, {
+        nombre: nuevo,
+        items: lista.items,
+        supermercados: lista.supermercados,
+      });
+      onCambio({ ...lista, nombre: actualizada.nombre });
+      setEditando(false);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  if (!editando) {
+    return (
+      <div className="nombre-lista">
+        <h1>{lista.nombre}</h1>
+        <button
+          type="button"
+          className="boton fantasma chico"
+          onClick={() => {
+            setNombre(lista.nombre);
+            setEditando(true);
+          }}
+        >
+          Cambiar nombre
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form className="nombre-lista editando" onSubmit={guardar}>
+      <label className="visualmente-oculto" htmlFor="nombre-lista">
+        Nombre de la lista
+      </label>
+      <input
+        id="nombre-lista"
+        value={nombre}
+        onChange={(e) => setNombre(e.target.value)}
+        maxLength={120}
+        autoFocus
+      />
+      <button type="submit" className="boton primario chico">
+        Guardar
+      </button>
+      <button type="button" className="boton fantasma chico" onClick={() => setEditando(false)}>
+        Cancelar
+      </button>
+      {error && <span className="error-texto">{error}</span>}
+    </form>
+  );
+}
+
 function FilaCompra({
   fila,
   pedido,
+  ahorro,
   tildado,
   onTildar,
 }: {
   fila: Fila;
   pedido: string;
+  ahorro: number;
   tildado: boolean;
   onTildar: () => void;
 }) {
@@ -301,7 +385,10 @@ function FilaCompra({
             )}
           </span>
         </span>
-        <span className="subtotal">{pesos(fila.subtotal)}</span>
+        <span className="subtotal">
+          {pesos(fila.subtotal)}
+          {ahorro >= 1 && <span className="ahorro-item bloque">ahorrás {pesos(ahorro)}</span>}
+        </span>
       </label>
     </li>
   );
