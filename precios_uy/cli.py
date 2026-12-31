@@ -26,9 +26,7 @@ def cli():
 
 @cli.command()
 @click.option("--force", "-f", is_flag=True, help="Scrapear aunque los datos estén frescos")
-@click.option(
-    "--supermercado", "-s", multiple=True, help="Solo este supermercado (p. ej. disco)"
-)
+@click.option("--supermercado", "-s", multiple=True, help="Solo este supermercado (p. ej. disco)")
 def scrapear(force, supermercado):
     """Ejecuta scraping de todos los supermercados una vez."""
     if is_cache_fresh() and not force:
@@ -51,9 +49,7 @@ def listar(supermercado, categoria, limite):
         return
 
     for p in productos:
-        click.echo(
-            f"[{p.supermercado:15s}] ${p.precio:>8.2f} — {p.nombre[:60]}"
-        )
+        click.echo(f"[{p.supermercado:15s}] ${p.precio:>8.2f} — {p.nombre[:60]}")
 
 
 @cli.command()
@@ -67,9 +63,7 @@ def buscar(termino, limite):
         return
 
     for p in productos:
-        click.echo(
-            f"[{p.supermercado:15s}] ${p.precio:>8.2f} — {p.nombre[:60]}"
-        )
+        click.echo(f"[{p.supermercado:15s}] ${p.precio:>8.2f} — {p.nombre[:60]}")
 
 
 @cli.command()
@@ -94,9 +88,7 @@ def supermercados():
         for s in sups:
             click.echo(s)
     else:
-        click.echo(
-            "No hay datos. Ejecutá 'scrapear' para poblar la base de datos."
-        )
+        click.echo("No hay datos. Ejecutá 'scrapear' para poblar la base de datos.")
 
 
 @cli.command("renormalizar")
@@ -121,6 +113,23 @@ def copiar_db(origen, reemplazar):
         raise click.ClickException(str(e))
     for tabla, n in copiadas.items():
         click.echo(f"{tabla}: {n} filas")
+
+
+@cli.command("clave-usuario")
+@click.argument("nombre")
+@click.password_option("--clave", prompt="Contraseña nueva")
+def clave_usuario(nombre, clave):
+    """Pone una contraseña nueva a la cuenta NOMBRE (si el usuario se la olvidó)."""
+    from precios_uy.cuentas import ErrorCuenta, cambiar_clave
+    from precios_uy.models import init_db
+
+    init_db()
+    try:
+        if not cambiar_clave(nombre, clave):
+            raise click.ClickException(f"No existe el usuario {nombre}")
+    except ErrorCuenta as e:
+        raise click.ClickException(str(e))
+    click.echo("Contraseña cambiada. Las sesiones abiertas de esa cuenta se cerraron.")
 
 
 @cli.command()

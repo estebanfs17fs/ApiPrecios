@@ -8,6 +8,8 @@ import { ir } from "../ruta";
 interface ItemEditor extends Item {
   clave: string;
   opciones?: Producto[];
+  /** se ven todos los precios para elegir dónde comprarlo */
+  abierto?: boolean;
 }
 
 const BORRADOR = "listita_borrador";
@@ -32,11 +34,12 @@ function guardarBorrador(nombre: string, items: ItemEditor[]) {
 }
 
 function sinItemsDeEditor(items: ItemEditor[]): Item[] {
-  return items.map(({ producto_id, texto, nombre, cantidad }) => ({
+  return items.map(({ producto_id, texto, nombre, cantidad, supermercado }) => ({
     producto_id: producto_id ?? null,
     texto: texto ?? null,
     nombre,
     cantidad,
+    supermercado: supermercado ?? null,
   }));
 }
 
@@ -90,8 +93,7 @@ export default function Editor({ id }: { id: number | null }) {
       api.opciones(it.producto_id!).then(
         (opciones) =>
           setItems((xs) => xs.map((x) => (x.clave === it.clave ? { ...x, opciones } : x))),
-        () =>
-          setItems((xs) => xs.map((x) => (x.clave === it.clave ? { ...x, opciones: [] } : x))),
+        () => setItems((xs) => xs.map((x) => (x.clave === it.clave ? { ...x, opciones: [] } : x))),
       );
     }
   }, [items]);
@@ -103,24 +105,58 @@ export default function Editor({ id }: { id: number | null }) {
   const filtrar = (ops: Producto[] | undefined) =>
     ops?.filter((o) => elegidos.has(o.supermercado)) ?? [];
 
-  const estimado = items.reduce((suma, it) => {
-    const mejor = filtrar(it.opciones)[0];
-    return mejor ? suma + mejor.precio * it.cantidad : suma;
-  }, 0);
+  /** dónde se compra: el supermercado elegido, o el más barato si no eligió (o ya no está) */
+  const compra = (it: ItemEditor) => {
+    const ops = filtrar(it.opciones).sort((a, b) => a.precio - b.precio);
+    const elegida = it.supermercado
+      ? ops.find((o) => o.supermercado === it.supermercado)
+      : undefined;
+    return { oferta: elegida ?? ops[0], elegida: !!elegida, mejor: ops[0] };
+  };
 
-  function agregarGrupo(g: Grupo) {
+  const estimado = items.reduce((suma, it) => {
+    const { oferta } = compra(it);
+    return oferta ? suma + oferta.precio * it.cantidad : suma;
+  }, 0);
+  const hayElecciones = items.some((it) => compra(it).elegida);
+
+  function agregarGrupo(g: Grupo, supermercado?: string) {
     const productoId = g.ofertas[0].id;
+    const mejor = [...g.ofertas].sort((a, b) => a.precio - b.precio)[0];
+    const elegido = supermercado && supermercado !== mejor.supermercado ? supermercado : null;
     setItems((xs) => {
       const ya = xs.find((x) => x.producto_id && g.ofertas.some((o) => o.id === x.producto_id));
       if (ya) {
-        return xs.map((x) => (x === ya ? { ...x, cantidad: x.cantidad + 1 } : x));
+        return xs.map((x) =>
+          x === ya
+            ? {
+                ...x,
+                cantidad: x.cantidad + 1,
+                supermercado: supermercado ? elegido : x.supermercado,
+              }
+            : x,
+        );
       }
       return [
         ...xs,
-        { clave: nuevaClave(), producto_id: productoId, nombre: g.nombre, cantidad: 1 },
+        {
+          clave: nuevaClave(),
+          producto_id: productoId,
+          nombre: g.nombre,
+          cantidad: 1,
+          supermercado: elegido,
+        },
       ];
     });
-    setAviso(`Agregaste ${g.nombre}`);
+    setAviso(supermercado ? `Agregaste ${g.nombre} en ${supermercado}` : `Agregaste ${g.nombre}`);
+  }
+
+  function elegir(it: ItemEditor, supermercado: string) {
+    // elegir el más barato es "sin preferencia": si mañana otro lo tiene más barato, va ahí
+    const { mejor } = compra(it);
+    cambiar(it.clave, {
+      supermercado: mejor?.supermercado === supermercado ? null : supermercado,
+    });
   }
 
   function agregarTexto(texto: string) {
@@ -229,29 +265,15 @@ export default function Editor({ id }: { id: number | null }) {
       ) : (
         <ul className="items">
           {items.map((it) => (
-            <li key={it.clave} className="item">
-              <div className="item-cabeza">
-                <span className="item-nombre">{it.nombre}</span>
-                <Cantidad valor={it.cantidad} onCambio={(c) => cambiar(it.clave, { cantidad: c })} />
-                <button
-                  type="button"
-                  className="quitar"
-                  aria-label={`Quitar ${it.nombre}`}
-                  onClick={() => setItems((xs) => xs.filter((x) => x.clave !== it.clave))}
-                >
-                  ✕
-                </button>
-              </div>
-              {it.texto ? (
-                <p className="sutil chico">
-                  Texto libre: al comparar se busca lo más parecido en cada supermercado.
-                </p>
-              ) : it.opciones === undefined ? (
-                <p className="sutil chico">Buscando precios…</p>
-              ) : (
-                <Opciones ofertas={filtrar(it.opciones)} cantidad={it.cantidad} nombre={it.nombre} />
-              )}
-            </li>
+            <FilaItem
+              key={it.clave}
+              item={it}
+              compra={compra(it)}
+              ofertas={filtrar(it.opciones)}
+              onCambio={(cambios) => cambiar(it.clave, cambios)}
+              onElegir={(s) => elegir(it, s)}
+              onQuitar={() => setItems((xs) => xs.filter((x) => x.clave !== it.clave))}
+            />
           ))}
         </ul>
       )}
@@ -259,7 +281,9 @@ export default function Editor({ id }: { id: number | null }) {
       {items.length > 0 && (
         <div className="pie-editor">
           <div>
-            <span className="sutil chico">Estimado comprando lo más barato</span>
+            <span className="sutil chico">
+              {hayElecciones ? "Estimado con lo que elegiste" : "Estimado comprando lo más barato"}
+            </span>
             <strong className="estimado">{pesos(estimado)}</strong>
           </div>
           <div className="acciones">
@@ -292,6 +316,91 @@ export default function Editor({ id }: { id: number | null }) {
   );
 }
 
+function FilaItem({
+  item: it,
+  compra,
+  ofertas,
+  onCambio,
+  onElegir,
+  onQuitar,
+}: {
+  item: ItemEditor;
+  compra: { oferta?: Producto; elegida: boolean; mejor?: Producto };
+  ofertas: Producto[];
+  onCambio: (cambios: Partial<ItemEditor>) => void;
+  onElegir: (supermercado: string) => void;
+  onQuitar: () => void;
+}) {
+  const { oferta, elegida, mejor } = compra;
+  const extra = oferta && mejor && elegida ? (oferta.precio - mejor.precio) * it.cantidad : 0;
+  const puedeAbrir = !it.texto && ofertas.length > 0;
+
+  return (
+    <li className={`item ${it.abierto ? "abierto" : ""}`}>
+      <div className="item-cabeza">
+        <span className="item-nombre">{it.nombre}</span>
+        <Cantidad valor={it.cantidad} onCambio={(c) => onCambio({ cantidad: c })} />
+        <button
+          type="button"
+          className="quitar"
+          aria-label={`Quitar ${it.nombre}`}
+          onClick={onQuitar}
+        >
+          ✕
+        </button>
+      </div>
+
+      {it.texto ? (
+        <p className="sutil chico">
+          Texto libre: al comparar se busca lo más parecido en cada supermercado.
+        </p>
+      ) : it.opciones === undefined ? (
+        <p className="sutil chico">Buscando precios…</p>
+      ) : !oferta ? (
+        <p className="sutil chico">No está en los supermercados elegidos.</p>
+      ) : (
+        <div className="item-compra">
+          <span className="item-super">{oferta.supermercado}</span>
+          <span className={`marca-eleccion ${elegida ? "propia" : ""}`}>
+            {elegida
+              ? extra > 0.005
+                ? `elegido por vos, +${pesos(extra)}`
+                : "elegido por vos"
+              : ofertas.length > 1
+                ? "el más barato"
+                : "único"}
+          </span>
+          {puedeAbrir && (
+            <button
+              type="button"
+              className="enlace item-ver"
+              aria-expanded={!!it.abierto}
+              onClick={() => onCambio({ abierto: !it.abierto })}
+            >
+              {it.abierto
+                ? "Ocultar precios"
+                : ofertas.length > 1
+                  ? `Cambiar súper (${ofertas.length})`
+                  : "Ver precio"}
+            </button>
+          )}
+          <span className="item-subtotal">{pesos(oferta.precio * it.cantidad)}</span>
+        </div>
+      )}
+
+      {it.abierto && puedeAbrir && (
+        <Opciones
+          ofertas={ofertas}
+          cantidad={it.cantidad}
+          nombre={it.nombre}
+          elegido={oferta?.supermercado}
+          onElegir={onElegir}
+        />
+      )}
+    </li>
+  );
+}
+
 function Cantidad({ valor, onCambio }: { valor: number; onCambio: (n: number) => void }) {
   return (
     <span className="cantidad">
@@ -318,7 +427,7 @@ function Buscador({
   onTexto,
 }: {
   elegidos: Set<string>;
-  onGrupo: (g: Grupo) => void;
+  onGrupo: (g: Grupo, supermercado?: string) => void;
   onTexto: (t: string) => void;
 }) {
   const [q, setQ] = useState("");
@@ -352,12 +461,15 @@ function Buscador({
   }, [q]);
 
   const visibles = (grupos ?? [])
-    .map((g) => ({ ...g, ofertas: g.ofertas.filter((o) => elegidos.has(o.supermercado)) }))
+    .map((g) => ({
+      ...g,
+      ofertas: g.ofertas.filter((o) => elegidos.has(o.supermercado)),
+    }))
     .filter((g) => g.ofertas.length > 0)
     .slice(0, 12);
 
-  function elegir(g: Grupo) {
-    onGrupo(g);
+  function elegir(g: Grupo, supermercado?: string) {
+    onGrupo(g, supermercado);
     setQ("");
     input.current?.focus();
   }
@@ -392,7 +504,7 @@ function Buscador({
                 )}
                 <div className="resultado-cuerpo">
                   <span className="resultado-nombre">{g.nombre}</span>
-                  <Opciones ofertas={g.ofertas} compacto />
+                  <Opciones ofertas={g.ofertas} compacto onElegir={(s) => elegir(g, s)} />
                 </div>
                 <button type="button" className="boton primario chico" onClick={() => elegir(g)}>
                   Agregar
@@ -400,10 +512,14 @@ function Buscador({
               </li>
             ))}
           </ul>
-          <button type="button" className="boton fantasma chico" onClick={() => {
-            onTexto(q.trim());
-            setQ("");
-          }}>
+          <button
+            type="button"
+            className="boton fantasma chico"
+            onClick={() => {
+              onTexto(q.trim());
+              setQ("");
+            }}
+          >
             ¿No es ninguno? Agregar "{q.trim()}" como texto
           </button>
         </div>

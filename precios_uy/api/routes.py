@@ -1,10 +1,10 @@
 import logging
 from typing import List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, model_validator
 
-from precios_uy import listas
+from precios_uy import cuentas, listas
 from precios_uy.cache import is_cache_fresh
 from precios_uy.database import (
     buscar_productos,
@@ -88,6 +88,11 @@ class ItemLista(BaseModel):
     producto_id: Optional[int] = Field(None, description="Producto elegido de la búsqueda")
     texto: Optional[str] = Field(None, description="O un texto libre, p. ej. 'leche 1 l'")
     cantidad: float = Field(1, gt=0)
+    supermercado: Optional[str] = Field(
+        None,
+        max_length=50,
+        description="Dónde lo quiere comprar el usuario, aunque no sea el más barato",
+    )
 
     @model_validator(mode="after")
     def _producto_o_texto(self):
@@ -114,14 +119,63 @@ def comparar_lista_compras(lista: Lista):
 
 # ------------------------------------------------------------ listas guardadas
 
-Usuario = Header(
-    ...,
-    alias="X-Usuario",
-    min_length=8,
-    max_length=64,
-    pattern=r"^[A-Za-z0-9_-]+$",
-    description="Id anónimo del navegador; cada uno ve solo sus listas",
-)
+
+class Credenciales(BaseModel):
+    nombre: str = Field(..., min_length=1, max_length=60)
+    clave: str = Field(..., min_length=1, max_length=200)
+
+
+def _token(authorization: Optional[str]) -> Optional[str]:
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization[7:].strip() or None
+    return None
+
+
+# id anónimo que el navegador guardaba antes de las cuentas: sus listas pasan a la cuenta
+Anonimo = Header(None, alias="X-Usuario", max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+def usuario_actual(authorization: Optional[str] = Header(None)) -> str:
+    """Dueño de las listas: la cuenta con sesión iniciada. Sin sesión, 401."""
+    cuenta = cuentas.cuenta_de_token(_token(authorization))
+    if cuenta is None:
+        raise HTTPException(status_code=401, detail="Entrá con tu usuario para ver tus listas")
+    return cuenta["dueno"]
+
+
+Usuario = Depends(usuario_actual)
+
+
+@router.post("/cuenta/registro", status_code=201)
+def registrarse(datos: Credenciales, anonimo: Optional[str] = Anonimo):
+    try:
+        cuenta, token = cuentas.registrar(datos.nombre, datos.clave, anonimo)
+    except cuentas.ErrorCuenta as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"cuenta": cuenta, "token": token}
+
+
+@router.post("/cuenta/ingresar")
+def ingresar(datos: Credenciales, anonimo: Optional[str] = Anonimo):
+    try:
+        cuenta, token = cuentas.ingresar(datos.nombre, datos.clave, anonimo)
+    except cuentas.ErrorCuenta as e:
+        raise HTTPException(status_code=401, detail=str(e))
+    return {"cuenta": cuenta, "token": token}
+
+
+@router.get("/cuenta")
+def mi_cuenta(authorization: Optional[str] = Header(None)):
+    cuenta = cuentas.cuenta_de_token(_token(authorization))
+    if cuenta is None:
+        raise HTTPException(status_code=401, detail="No hay sesión iniciada")
+    return {"id": cuenta["id"], "nombre": cuenta["nombre"]}
+
+
+@router.post("/cuenta/salir", status_code=204)
+def salir(authorization: Optional[str] = Header(None)):
+    cuentas.salir(_token(authorization))
+    return Response(status_code=204)
 
 
 class ItemGuardado(ItemLista):

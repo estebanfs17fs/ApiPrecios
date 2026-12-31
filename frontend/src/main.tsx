@@ -4,7 +4,9 @@ import "@fontsource-variable/instrument-sans";
 import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/barlow-condensed/700.css";
 import Admin, { leerRutaAdmin, type RutaAdmin } from "./admin/Admin";
+import { api, guardarSesion, haySesion, SIN_SESION, type Cuenta } from "./api";
 import Editor from "./paginas/Editor";
+import Ingresar from "./paginas/Ingresar";
 import MisListas from "./paginas/MisListas";
 import ResultadoLista from "./paginas/Resultado";
 import "./estilos.css";
@@ -41,6 +43,28 @@ function App() {
     return () => window.removeEventListener("hashchange", cambio);
   }, []);
 
+  // undefined: todavía no se sabe; null: sin sesión
+  const [cuenta, setCuenta] = useState<Cuenta | null | undefined>(() =>
+    haySesion() ? undefined : null,
+  );
+  useEffect(() => {
+    if (cuenta === undefined) api.cuenta().then(setCuenta, () => setCuenta(null));
+    const sinSesion = () => setCuenta(null);
+    window.addEventListener(SIN_SESION, sinSesion);
+    return () => window.removeEventListener(SIN_SESION, sinSesion);
+  }, [cuenta]);
+
+  async function salir() {
+    try {
+      await api.salir();
+    } catch {
+      /* igual se cierra en este navegador */
+    }
+    guardarSesion(null);
+    setCuenta(null);
+    location.hash = "/";
+  }
+
   if (ruta.pagina === "admin") {
     return (
       <>
@@ -69,14 +93,32 @@ function App() {
           Listita
         </a>
         <span className="lema">Tu lista, al mejor precio</span>
+        {cuenta && (
+          <span className="usuario">
+            <span className="usuario-nombre">{cuenta.nombre}</span>
+            <button type="button" className="enlace" onClick={salir}>
+              Salir
+            </button>
+          </span>
+        )}
       </header>
       <main className="contenido">
-        {ruta.pagina === "inicio" && <MisListas />}
-        {ruta.pagina === "editor" && <Editor key={ruta.id ?? "nueva"} id={ruta.id} />}
-        {ruta.pagina === "resultado" && (
-          <ResultadoLista key={ruta.ejecucion} id={ruta.id} ejecucionId={ruta.ejecucion} />
-        )}
+        {cuenta === undefined && <p className="sutil">Cargando…</p>}
+        {cuenta === null && <Ingresar onCuenta={setCuenta} />}
+        {cuenta && <Paginas ruta={ruta} />}
       </main>
+    </>
+  );
+}
+
+function Paginas({ ruta }: { ruta: Exclude<Ruta, { pagina: "admin" }> }) {
+  return (
+    <>
+      {ruta.pagina === "inicio" && <MisListas />}
+      {ruta.pagina === "editor" && <Editor key={ruta.id ?? "nueva"} id={ruta.id} />}
+      {ruta.pagina === "resultado" && (
+        <ResultadoLista key={ruta.ejecucion} id={ruta.id} ejecucionId={ruta.ejecucion} />
+      )}
     </>
   );
 }

@@ -31,6 +31,13 @@ export interface Item {
   texto?: string | null;
   nombre: string;
   cantidad: number;
+  /** dónde lo quiere comprar; sin valor, donde esté más barato */
+  supermercado?: string | null;
+}
+
+export interface Cuenta {
+  id: number;
+  nombre: string;
 }
 
 export interface ResumenEjecucion {
@@ -58,6 +65,8 @@ export interface Fila {
   producto: Producto;
   subtotal: number;
   aproximado: boolean;
+  /** el usuario eligió ese supermercado para este producto */
+  elegido?: boolean;
 }
 
 export interface Resultado {
@@ -72,6 +81,8 @@ export interface Resultado {
   recomendado: string | null;
   combinacion_optima: {
     total: number;
+    /** comprando todo donde está más barato, sin las elecciones del usuario */
+    total_mas_barato?: number;
     detalle: Fila[];
     faltantes: number[];
     por_supermercado: { supermercado: string; total: number; detalle: Fila[] }[];
@@ -80,34 +91,30 @@ export interface Resultado {
 }
 
 const BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
-const CLAVE_USUARIO = "listita_usuario";
+const CLAVE_ANONIMO = "listita_usuario";
+const CLAVE_SESION = "listita_sesion";
 
-// crypto.randomUUID solo existe en https o localhost; getRandomValues anda también
-// cuando la app se abre por http desde otra máquina (red local, Tailscale).
-function idAleatorio(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-// Sin cuentas: cada navegador tiene un id anónimo y la API le muestra solo sus listas.
-function usuario(): string {
-  let id: string | null = null;
+function leer(clave: string): string | null {
   try {
-    id = localStorage.getItem(CLAVE_USUARIO);
+    return localStorage.getItem(clave);
   } catch {
-    /* sin almacenamiento */
+    return null;
   }
-  if (!id) {
-    id = idAleatorio();
-    try {
-      localStorage.setItem(CLAVE_USUARIO, id);
-    } catch {
-      /* la sesión dura lo que la pestaña */
-    }
-  }
-  return id;
 }
+
+export function guardarSesion(token: string | null) {
+  try {
+    if (token) localStorage.setItem(CLAVE_SESION, token);
+    else localStorage.removeItem(CLAVE_SESION);
+  } catch {
+    /* sin almacenamiento: la sesión dura lo que la pestaña */
+  }
+}
+
+export const haySesion = () => !!leer(CLAVE_SESION);
+
+/** Se avisa cuando la API dice que la sesión no vale (venció o se cerró). */
+export const SIN_SESION = "listita:sin-sesion";
 
 export class ErrorApi extends Error {
   constructor(
@@ -120,13 +127,21 @@ export class ErrorApi extends Error {
 
 async function pedir<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
   const headers = new Headers(opciones.headers);
-  headers.set("X-Usuario", usuario());
+  const token = leer(CLAVE_SESION);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  // id de antes de las cuentas: al entrar, las listas de este navegador pasan a la cuenta
+  const anonimo = leer(CLAVE_ANONIMO);
+  if (anonimo) headers.set("X-Usuario", anonimo);
   if (opciones.body) headers.set("Content-Type", "application/json");
   let r: Response;
   try {
     r = await fetch(BASE + ruta, { ...opciones, headers });
   } catch {
     throw new ErrorApi(0, "No se pudo conectar con la API");
+  }
+  if (r.status === 401 && token) {
+    guardarSesion(null);
+    window.dispatchEvent(new Event(SIN_SESION));
   }
   if (!r.ok) {
     let detalle = `Error ${r.status}`;
@@ -144,6 +159,19 @@ async function pedir<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
 const json = (datos: unknown) => JSON.stringify(datos);
 
 export const api = {
+  cuenta: () => pedir<Cuenta>("/api/cuenta"),
+  registrarse: (nombre: string, clave: string) =>
+    pedir<{ cuenta: Cuenta; token: string }>("/api/cuenta/registro", {
+      method: "POST",
+      body: json({ nombre, clave }),
+    }),
+  ingresar: (nombre: string, clave: string) =>
+    pedir<{ cuenta: Cuenta; token: string }>("/api/cuenta/ingresar", {
+      method: "POST",
+      body: json({ nombre, clave }),
+    }),
+  salir: () => pedir<void>("/api/cuenta/salir", { method: "POST" }),
+
   supermercados: () =>
     pedir<{ supermercados: string[] }>("/api/supermercados").then((r) => r.supermercados),
 

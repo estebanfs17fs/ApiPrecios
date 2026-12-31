@@ -3,8 +3,8 @@ Listas de compras guardadas. Cada lista se puede volver a "ejecutar": se compara
 con los precios del momento y se guarda el resultado, así se ve cómo cambia el
 total y dónde conviene comprar cada cosa con el tiempo.
 
-No hay cuentas: cada navegador se identifica con un id anónimo (`usuario`) y solo
-ve sus listas.
+`usuario` es el dueño: "cuenta:<id>" (ver cuentas.py). Las listas de antes de las
+cuentas tienen el id anónimo del navegador y pasan a la cuenta al entrar.
 """
 
 import json

@@ -111,7 +111,10 @@ Documentación interactiva en `http://localhost:8000/docs`.
 | `GET /api/productos/{id}` | Detalle e historial de precios |
 | `POST /api/lista/comparar` | Compara una lista de compras (ver abajo) |
 | `GET /api/productos/{id}/opciones` | Ese producto en cada supermercado, del más barato al más caro |
-| `GET /api/listas` | Listas guardadas del usuario (header `X-Usuario`) |
+| `POST /api/cuenta/registro` | Crea una cuenta (`nombre`, `clave`) y devuelve un token de sesión |
+| `POST /api/cuenta/ingresar` | Inicia sesión y devuelve un token |
+| `GET /api/cuenta`, `POST /api/cuenta/salir` | Cuenta de la sesión; cerrar la sesión |
+| `GET /api/listas` | Listas guardadas de la cuenta (header `Authorization: Bearer <token>`) |
 | `POST /api/listas` | Guarda una lista (`nombre`, `items`, `supermercados`) |
 | `GET/PUT/DELETE /api/listas/{id}` | Ver (con su historial), editar o borrar una lista |
 | `POST /api/listas/{id}/ejecutar` | Compara la lista con los precios de hoy y guarda el resultado |
@@ -139,7 +142,9 @@ Cada item es un `producto_id` (se busca ese producto o su equivalente en cada su
 
 ### Listas guardadas
 
-No hay cuentas: cada cliente manda un id anónimo en el header `X-Usuario` (8 a 64 letras, números, `-` o `_`) y solo ve sus listas. Cada `POST /api/listas/{id}/ejecutar` guarda el resultado completo, así se puede ver cómo cambió el total de la misma lista con el tiempo.
+Las listas son de la cuenta con sesión iniciada (`Authorization: Bearer <token>`); sin sesión, 401. La contraseña se guarda con scrypt y del token solo su SHA-256. Las listas guardadas antes de las cuentas (con el id anónimo del header `X-Usuario`) pasan a la cuenta al entrar desde ese navegador. Si alguien se olvida la contraseña: `precios-uy clave-usuario NOMBRE`.
+
+Cada item puede traer `supermercado`: dónde lo quiere comprar el usuario aunque no sea el más barato. La compra planeada (`combinacion_optima`) lo respeta, marca esas filas con `elegido` y trae `total_mas_barato` para comparar. Cada `POST /api/listas/{id}/ejecutar` guarda el resultado completo, así se puede ver cómo cambió el total de la misma lista con el tiempo.
 
 ---
 

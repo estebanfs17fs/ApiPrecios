@@ -49,6 +49,8 @@ def test_copia_todo_con_ids_e_historial(origen):
         "ejecuciones_lista": 1,
         "corridas_scraping": 0,
         "resultados_scraping": 0,
+        "cuentas": 0,
+        "sesiones_cuenta": 0,
     }
 
     arroz = buscar_productos("arroz")[0]

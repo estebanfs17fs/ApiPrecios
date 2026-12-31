@@ -91,6 +91,8 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
   const optima = r.combinacion_optima;
   const recomendado = r.supermercados.find((s) => s.supermercado === r.recomendado);
   const ahorro = recomendado ? recomendado.total - optima.total : 0;
+  const eligio = optima.detalle.some((f) => f.elegido);
+  const extra = optima.total_mas_barato != null ? optima.total - optima.total_mas_barato : 0;
   const ultima = lista.ejecuciones?.[0];
   const esVieja = ultima && ultima.id !== ejecucionId;
 
@@ -118,12 +120,21 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
 
       <div className="resumen">
         <div className="resumen-principal">
-          <span className="sutil">Comprando cada cosa donde está más barata</span>
+          <span className="sutil">
+            {eligio
+              ? "Tu compra, con los supermercados que elegiste"
+              : "Comprando cada cosa donde está más barata"}
+          </span>
           <strong className="total">{pesos(optima.total)}</strong>
           <span className="sutil">
             en {optima.por_supermercado.length}{" "}
             {optima.por_supermercado.length === 1 ? "supermercado" : "supermercados"}
           </span>
+          {extra > 0.5 && (
+            <span className="extra-eleccion">
+              {pesos(extra)} más que comprando todo donde es más barato
+            </span>
+          )}
         </div>
         {recomendado && optima.por_supermercado.length > 1 && (
           <div className="resumen-alternativa">
@@ -138,8 +149,45 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
         )}
       </div>
 
+      {optima.por_supermercado.length > 0 && (
+        <section className="reparto" aria-label="Cómo se reparte la compra">
+          <h2 className="subtitulo">Cómo se reparte la compra</h2>
+          <div className="reparto-barra" aria-hidden="true">
+            {optima.por_supermercado.map((s, i) => (
+              <span
+                key={s.supermercado}
+                className={`tramo tramo-${i % 6}`}
+                style={{ flexGrow: s.total || 1 }}
+              />
+            ))}
+          </div>
+          <ul className="reparto-lista">
+            {optima.por_supermercado.map((s, i) => (
+              <li key={s.supermercado}>
+                <span className={`punto tramo-${i % 6}`} aria-hidden="true" />
+                <a href={`#super-${i}`} className="reparto-super">
+                  {s.supermercado}
+                </a>
+                <span className="sutil">
+                  {s.detalle.length} {s.detalle.length === 1 ? "producto" : "productos"}
+                </span>
+                <span className="reparto-total">{pesos(s.total)}</span>
+                <span className="sutil reparto-pct">
+                  {Math.round((s.total / (optima.total || 1)) * 100)}%
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="acciones">
-        <button type="button" className="boton primario" disabled={recomparando} onClick={recomparar}>
+        <button
+          type="button"
+          className="boton primario"
+          disabled={recomparando}
+          onClick={recomparar}
+        >
           {recomparando ? "Comparando…" : "Volver a comparar con precios de hoy"}
         </button>
         <button type="button" className="boton" onClick={copiar}>
@@ -147,10 +195,10 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
         </button>
       </div>
 
-      <h2 className="subtitulo">Dónde comprar cada cosa</h2>
+      <h2 className="subtitulo">La lista de cada supermercado</h2>
       <div className="por-super">
-        {optima.por_supermercado.map((s) => (
-          <article key={s.supermercado} className="tarjeta lista-super">
+        {optima.por_supermercado.map((s, i) => (
+          <article key={s.supermercado} id={`super-${i}`} className="tarjeta lista-super">
             <header>
               <h3>{s.supermercado}</h3>
               <span className="total-super">{pesos(s.total)}</span>
@@ -188,7 +236,10 @@ export default function ResultadoLista({ id, ejecucionId }: { id: number; ejecuc
         </thead>
         <tbody>
           {r.supermercados.map((s) => (
-            <tr key={s.supermercado} className={s.supermercado === r.recomendado ? "destacada" : ""}>
+            <tr
+              key={s.supermercado}
+              className={s.supermercado === r.recomendado ? "destacada" : ""}
+            >
               <td>
                 {s.supermercado}
                 {s.faltantes.length > 0 && (
@@ -236,9 +287,8 @@ function FilaCompra({
           <span className="fila-nombre">
             {fila.cantidad} × {p.nombre}
           </span>
-          {fila.aproximado && (
-            <span className="nota-parecido">parecido a "{pedido}"</span>
-          )}
+          {fila.elegido && <span className="marca-eleccion propia">elegido por vos</span>}
+          {fila.aproximado && <span className="nota-parecido">parecido a "{pedido}"</span>}
           <span className="sutil chico bloque">
             {pesos(p.precio)} c/u
             {p.url_producto && (

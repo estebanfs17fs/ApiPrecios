@@ -111,13 +111,48 @@ class HistorialPrecio(Base):
         }
 
 
+class Cuenta(Base):
+    """Cuenta de usuario de la app: nombre y contraseña (sin mail)."""
+
+    __tablename__ = "cuentas"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    # en minúsculas: "Esteban" y "esteban" son la misma cuenta
+    nombre = Column(String(60), nullable=False, unique=True, index=True)
+    clave_hash = Column(String(200), nullable=False)
+    creado = Column(DateTime, default=datetime.now)
+
+    sesiones = relationship("SesionCuenta", back_populates="cuenta", cascade="all, delete-orphan")
+
+    @property
+    def dueno(self) -> str:
+        """Cómo figura la cuenta como dueña de listas (columna listas.usuario)."""
+        return f"cuenta:{self.id}"
+
+    def to_dict(self):
+        return {"id": self.id, "nombre": self.nombre}
+
+
+class SesionCuenta(Base):
+    """Sesión iniciada en un navegador. Se guarda el hash del token, no el token."""
+
+    __tablename__ = "sesiones_cuenta"
+
+    token_hash = Column(String(64), primary_key=True)
+    cuenta_id = Column(Integer, ForeignKey("cuentas.id"), nullable=False, index=True)
+    creado = Column(DateTime, default=datetime.now)
+    usado = Column(DateTime, default=datetime.now)
+
+    cuenta = relationship("Cuenta", back_populates="sesiones")
+
+
 class ListaGuardada(Base):
     """Una lista de compras guardada para volver a compararla con precios nuevos."""
 
     __tablename__ = "listas"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    # identificador anónimo que genera el navegador (no hay cuentas todavía)
+    # dueño: "cuenta:<id>" (o el id anónimo de un navegador, de antes de las cuentas)
     usuario = Column(String(64), nullable=False, index=True)
     nombre = Column(String(120), nullable=False)
     # [{"producto_id", "texto", "nombre", "cantidad"}] en JSON

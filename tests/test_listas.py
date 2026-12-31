@@ -5,8 +5,26 @@ import pytest
 from precios_uy.database import guardar_productos
 from precios_uy.models import ProductoScrapeado
 
-YO = {"X-Usuario": "usuario-de-prueba-1"}
-OTRO = {"X-Usuario": "usuario-de-prueba-2"}
+# headers con la sesión de dos cuentas; los completa el fixture `sesiones`
+YO: dict = {}
+OTRO: dict = {}
+
+
+def _registrar(client, nombre, anonimo=None):
+    headers = {"X-Usuario": anonimo} if anonimo else {}
+    r = client.post(
+        "/api/cuenta/registro", json={"nombre": nombre, "clave": "clave-segura-1"}, headers=headers
+    )
+    assert r.status_code == 201, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+@pytest.fixture(autouse=True)
+def sesiones(client):
+    YO.clear()
+    OTRO.clear()
+    YO.update(_registrar(client, "yo-mismo"))
+    OTRO.update(_registrar(client, "otro"))
 
 
 @pytest.fixture
@@ -83,9 +101,43 @@ def test_cada_usuario_ve_solo_sus_listas(client, ids):
     assert client.post(f"/api/listas/{lista_id}/ejecutar", headers=OTRO).status_code == 404
 
 
-def test_requiere_usuario_valido(client, ids):
-    assert client.get("/api/listas").status_code == 422
-    assert client.get("/api/listas", headers={"X-Usuario": "corto"}).status_code == 422
+def test_requiere_sesion(client, ids):
+    assert client.get("/api/listas").status_code == 401
+    assert client.get("/api/listas", headers={"Authorization": "Bearer otro"}).status_code == 401
+    assert client.get("/api/listas", headers={"X-Usuario": "id-anonimo-123"}).status_code == 401
+
+
+def test_el_supermercado_elegido_se_respeta_aunque_no_sea_el_mas_barato(client, ids):
+    arroz, leche = ids
+    lista_id = client.post(
+        "/api/listas",
+        headers=YO,
+        json={
+            "nombre": "Con preferencia",
+            "items": [
+                # el arroz es más barato en Ta-Ta, pero lo quiere de Devoto
+                {"producto_id": arroz, "nombre": "Arroz", "cantidad": 2, "supermercado": "Devoto"},
+                {"producto_id": leche, "nombre": "Leche", "cantidad": 3},
+            ],
+        },
+    ).json()["id"]
+    assert (
+        client.get(f"/api/listas/{lista_id}", headers=YO).json()["items"][0]["supermercado"]
+        == "Devoto"
+    )
+
+    optima = client.post(f"/api/listas/{lista_id}/ejecutar", headers=YO).json()[
+        "combinacion_optima"
+    ]
+    filas = {f["indice"]: f for f in optima["detalle"]}
+    assert filas[0]["producto"]["supermercado"] == "Devoto"
+    assert filas[0]["elegido"] is True
+    assert filas[1]["producto"]["supermercado"] == "Disco"
+    assert filas[1]["elegido"] is False
+    # 125 x 2 + 50 x 3, contra 110 x 2 + 50 x 3 comprando lo más barato
+    assert optima["total"] == 400
+    assert optima["total_mas_barato"] == 370
+    assert {s["supermercado"] for s in optima["por_supermercado"]} == {"Devoto", "Disco"}
 
 
 def test_ejecutar_arma_una_lista_por_supermercado_y_guarda_historial(client, ids):

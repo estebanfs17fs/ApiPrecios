@@ -66,9 +66,7 @@ def _guardar(pares: List[Tuple[ProductoScrapeado, datetime]]) -> int:
             if existentes is None:
                 existentes = {
                     e.identificador: e
-                    for e in session.query(Producto).filter(
-                        Producto.supermercado == p.supermercado
-                    )
+                    for e in session.query(Producto).filter(Producto.supermercado == p.supermercado)
                 }
                 por_super[p.supermercado] = existentes
 
@@ -224,8 +222,7 @@ def agrupar_equivalentes(productos: List[Producto]) -> List[List[Producto]]:
             if not all(son_equivalentes(p, g) for g in grupo):
                 continue
             score = sum(
-                similitud(p.nombre_normalizado or "", g.nombre_normalizado or "")
-                for g in grupo
+                similitud(p.nombre_normalizado or "", g.nombre_normalizado or "") for g in grupo
             ) / len(grupo)
             if score > mejor_score:
                 mejor, mejor_score = grupo, score
@@ -287,9 +284,7 @@ def _equivalente_en(session, ref: Producto, supermercado: str) -> Optional[Produ
     palabras = (ref.nombre_normalizado or "").split()
     if not palabras:
         return None
-    candidatos = q.filter(
-        or_(*[Producto.nombre_normalizado.like(f"%{t}%") for t in palabras])
-    )
+    candidatos = q.filter(or_(*[Producto.nombre_normalizado.like(f"%{t}%") for t in palabras]))
     if ref.medida:
         candidatos = candidatos.filter(
             or_(Producto.medida == ref.medida, Producto.medida.is_(None))
@@ -379,13 +374,14 @@ def comparar_lista(items: List[dict], supermercados: Optional[List[str]] = None)
     equivalente en cada supermercado) o {"texto": str, "cantidad": float}
     (toma el producto que coincide con el texto y está en más supermercados; donde
     no está, el más barato que coincida, marcado como "aproximado").
+    Un item puede traer "supermercado": dónde lo quiere comprar el usuario. La
+    compra planeada (combinacion_optima) lo respeta si el producto está ahí.
     """
     session = SessionLocal()
     try:
         disponibles = [
-            r[0] for r in session.query(Producto.supermercado).distinct().order_by(
-                Producto.supermercado
-            )
+            r[0]
+            for r in session.query(Producto.supermercado).distinct().order_by(Producto.supermercado)
         ]
         sups = [s for s in disponibles if not supermercados or s in supermercados]
 
@@ -450,16 +446,25 @@ def comparar_lista(items: List[dict], supermercados: Optional[List[str]] = None)
         completos = [r for r in resumen if not r["faltantes"]]
         recomendado = completos[0]["supermercado"] if completos else None
 
+        # la compra planeada: cada producto donde el usuario eligió comprarlo, o si no
+        # eligió (o ahí no está), donde está más barato
         optima, faltantes_optima = [], []
+        total_mas_barato = 0.0
         for i in range(len(items)):
             opciones = [matriz[s][i] for s in sups if i in matriz[s]]
             # un "aproximado" es otro producto: solo cuenta si no hay del mismo
             exactos = [p for p in opciones if (p.supermercado, i) not in aproximados]
             opciones = exactos or opciones
-            if opciones:
-                optima.append(detalle(i, min(opciones, key=lambda p: p.precio)))
-            else:
+            if not opciones:
                 faltantes_optima.append(i)
+                continue
+            barato = min(opciones, key=lambda p: p.precio)
+            total_mas_barato += detalle(i, barato)["subtotal"]
+            preferido = items[i].get("supermercado")
+            if preferido and i in matriz.get(preferido, {}):
+                optima.append({**detalle(i, matriz[preferido][i]), "elegido": True})
+            else:
+                optima.append({**detalle(i, barato), "elegido": False})
 
         # la combinación óptima como una lista de compras por supermercado
         por_super: Dict[str, List[dict]] = {}
@@ -486,6 +491,8 @@ def comparar_lista(items: List[dict], supermercados: Optional[List[str]] = None)
             "recomendado": recomendado,
             "combinacion_optima": {
                 "total": round(sum(f["subtotal"] for f in optima), 2),
+                # lo que saldría comprando todo donde está más barato, sin las elecciones
+                "total_mas_barato": round(total_mas_barato, 2),
                 "detalle": optima,
                 "faltantes": faltantes_optima,
                 "por_supermercado": listas_por_super,
