@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     create_engine,
     inspect,
@@ -108,6 +109,171 @@ class HistorialPrecio(Base):
             "precio_anterior": self.precio_anterior,
             "fecha": self.fecha.isoformat() if self.fecha else None,
         }
+
+
+class Cuenta(Base):
+    """Cuenta de usuario de la app: nombre y contraseña (sin mail)."""
+
+    __tablename__ = "cuentas"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    # en minúsculas: "Esteban" y "esteban" son la misma cuenta
+    nombre = Column(String(60), nullable=False, unique=True, index=True)
+    clave_hash = Column(String(200), nullable=False)
+    creado = Column(DateTime, default=datetime.now)
+
+    sesiones = relationship("SesionCuenta", back_populates="cuenta", cascade="all, delete-orphan")
+
+    @property
+    def dueno(self) -> str:
+        """Cómo figura la cuenta como dueña de listas (columna listas.usuario)."""
+        return f"cuenta:{self.id}"
+
+    def to_dict(self):
+        return {"id": self.id, "nombre": self.nombre}
+
+
+class SesionCuenta(Base):
+    """Sesión iniciada en un navegador. Se guarda el hash del token, no el token."""
+
+    __tablename__ = "sesiones_cuenta"
+
+    token_hash = Column(String(64), primary_key=True)
+    cuenta_id = Column(Integer, ForeignKey("cuentas.id"), nullable=False, index=True)
+    creado = Column(DateTime, default=datetime.now)
+    usado = Column(DateTime, default=datetime.now)
+
+    cuenta = relationship("Cuenta", back_populates="sesiones")
+
+
+class ListaGuardada(Base):
+    """Una lista de compras guardada para volver a compararla con precios nuevos."""
+
+    __tablename__ = "listas"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    # dueño: "cuenta:<id>" (o el id anónimo de un navegador, de antes de las cuentas)
+    usuario = Column(String(64), nullable=False, index=True)
+    nombre = Column(String(120), nullable=False)
+    # [{"producto_id", "texto", "nombre", "cantidad"}] en JSON
+    items = Column(Text, nullable=False)
+    # supermercados a considerar en JSON, o NULL para todos
+    supermercados = Column(Text, nullable=True)
+    creado = Column(DateTime, default=datetime.now)
+    actualizado = Column(DateTime, default=datetime.now)
+
+    ejecuciones = relationship(
+        "EjecucionLista",
+        back_populates="lista",
+        cascade="all, delete-orphan",
+        order_by="EjecucionLista.fecha",
+    )
+
+
+class EjecucionLista(Base):
+    """Resultado de comparar una lista guardada en un momento dado."""
+
+    __tablename__ = "ejecuciones_lista"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    lista_id = Column(Integer, ForeignKey("listas.id"), nullable=False, index=True)
+    fecha = Column(DateTime, default=datetime.now, index=True)
+    total_optimo = Column(Float, nullable=False)
+    recomendado = Column(String(50), nullable=True)
+    total_recomendado = Column(Float, nullable=True)
+    # respuesta completa de la comparación, en JSON
+    resultado = Column(Text, nullable=False)
+
+    lista = relationship("ListaGuardada", back_populates="ejecuciones")
+
+    def resumen(self):
+        return {
+            "id": self.id,
+            "fecha": self.fecha.isoformat() if self.fecha else None,
+            "total_optimo": self.total_optimo,
+            "recomendado": self.recomendado,
+            "total_recomendado": self.total_recomendado,
+        }
+
+
+class CorridaScraping(Base):
+    """Una búsqueda de precios: todos los supermercados (o algunos), con su resultado."""
+
+    __tablename__ = "corridas_scraping"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    inicio = Column(DateTime, default=datetime.now, index=True)
+    fin = Column(DateTime, nullable=True)
+    # programada (el scheduler) o manual (desde la vista de administrador)
+    origen = Column(String(20), nullable=False, default="programada")
+    # en_curso, ok, con_errores, interrumpida
+    estado = Column(String(20), nullable=False, default="en_curso")
+
+    resultados = relationship(
+        "ResultadoScraping",
+        back_populates="corrida",
+        cascade="all, delete-orphan",
+        order_by="ResultadoScraping.id",
+    )
+
+    def to_dict(self, con_detalle: bool = False):
+        resultados = [r.to_dict(con_detalle) for r in self.resultados]
+        return {
+            "id": self.id,
+            "inicio": self.inicio.isoformat() if self.inicio else None,
+            "fin": self.fin.isoformat() if self.fin else None,
+            "segundos": (self.fin - self.inicio).total_seconds()
+            if self.fin and self.inicio
+            else None,
+            "origen": self.origen,
+            "estado": self.estado,
+            "productos": sum(r["productos"] for r in resultados),
+            "cambios_precio": sum(r["cambios_precio"] for r in resultados),
+            "errores": sum(1 for r in resultados if r["estado"] == "error"),
+            "advertencias": sum(r["advertencias"] for r in resultados),
+            "resultados": resultados,
+        }
+
+
+class ResultadoScraping(Base):
+    """Lo que pasó con un supermercado dentro de una corrida."""
+
+    __tablename__ = "resultados_scraping"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    corrida_id = Column(Integer, ForeignKey("corridas_scraping.id"), nullable=False, index=True)
+    supermercado = Column(String(50), nullable=False, index=True)
+    inicio = Column(DateTime, default=datetime.now)
+    fin = Column(DateTime, nullable=True)
+    # ok, advertencias (terminó pero algo falló en el camino), error, sin_productos
+    estado = Column(String(20), nullable=False)
+    productos = Column(Integer, nullable=False, default=0)
+    nuevos = Column(Integer, nullable=False, default=0)
+    cambios_precio = Column(Integer, nullable=False, default=0)
+    error = Column(Text, nullable=True)
+    # avisos del log (categorías que fallaron, etc.), en JSON
+    detalle = Column(Text, nullable=True)
+    advertencias = Column(Integer, nullable=False, default=0)
+
+    corrida = relationship("CorridaScraping", back_populates="resultados")
+
+    def to_dict(self, con_detalle: bool = False):
+        import json
+
+        datos = {
+            "supermercado": self.supermercado,
+            "inicio": self.inicio.isoformat() if self.inicio else None,
+            "fin": self.fin.isoformat() if self.fin else None,
+            "estado": self.estado,
+            "productos": self.productos,
+            "nuevos": self.nuevos,
+            "cambios_precio": self.cambios_precio,
+            "error": self.error,
+            "advertencias": self.advertencias,
+        }
+        if con_detalle:
+            datos["detalle"] = json.loads(self.detalle) if self.detalle else []
+        return datos
 
 
 def _renombrar_tabla_vieja():

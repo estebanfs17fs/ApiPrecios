@@ -13,6 +13,8 @@ _RE_IMPORTE = re.compile(r"\d+(?:\.\d{3})*(?:,\d+)?")
 
 class ScraperBase(ABC):
     supermercado: str
+    # False para los que no venden online: se omiten en la búsqueda de todos
+    tiene_tienda = True
 
     def __init__(self):
         self._scraper = cloudscraper.create_scraper()

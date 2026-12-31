@@ -14,7 +14,8 @@ from precios_uy.database import guardar_productos, init
 from precios_uy.models import Base, ProductoScrapeado
 
 _test_db_file = tempfile.mktemp(suffix=".db")
-TEST_DATABASE_URL = f"sqlite:///{_test_db_file}"
+# TEST_DATABASE_URL=postgresql+psycopg://... corre los tests contra Postgres
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_test_db_file}"
 
 
 @pytest.fixture(autouse=True)

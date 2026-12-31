@@ -19,6 +19,7 @@ setup(
         "schedule>=1.2.0",
         "cloudscraper>=1.2.0",
         "playwright>=1.40.0",
+        "psycopg[binary]>=3.1",
     ],
     entry_points={
         "console_scripts": [

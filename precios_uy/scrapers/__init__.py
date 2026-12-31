@@ -27,4 +27,4 @@ def get_scraper(nombre: str):
 
 
 def get_all_scrapers():
-    return [cls() for cls in SCRAPERS.values()]
+    return [cls() for cls in SCRAPERS.values() if cls.tiene_tienda]

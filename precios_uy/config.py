@@ -7,6 +7,13 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     database_url: str = "sqlite:///precios_uy.db"
     scrap_interval_hours: int = 6
+    # si el scheduler scrapea apenas arranca (en testing conviene que no)
+    scrap_al_iniciar: bool = True
+    # hora fija del scraping diario ("05:00"); vacío = cada scrap_interval_hours
+    scrap_hora: str = ""
+    zona_horaria: str = "America/Montevideo"
+    # clave de la vista de administrador (header X-Admin-Token); vacía = admin apagado
+    admin_token: str = ""
     api_host: str = "0.0.0.0"
     api_port: int = 8000
     user_agent: str = (
