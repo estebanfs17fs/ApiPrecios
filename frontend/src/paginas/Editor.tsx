@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, pesos, type Grupo, type Item, type Producto } from "../api";
 import { Aviso } from "../componentes/Aviso";
 import { Opciones } from "../componentes/Opciones";
@@ -260,7 +260,24 @@ export default function Editor({ id }: { id: number | null }) {
         </fieldset>
       )}
 
-      <Buscador elegidos={elegidos} onGrupo={agregarGrupo} onTexto={agregarTexto} />
+      <Buscador
+        elegidos={elegidos}
+        onGrupo={agregarGrupo}
+        onTexto={agregarTexto}
+        total={
+          items.length > 0 ? (
+            <div className="total-busqueda" aria-live="polite">
+              <span className="total-etiqueta">
+                {hayElecciones ? "Tu compra, con lo que elegiste" : "Total de tu compra"}
+              </span>
+              <strong className="estimado">{pesos(estimado)}</strong>
+              {ahorro >= 1 && (
+                <span className="ahorro-total">Ahorrás {pesos(ahorro)} frente a lo más caro</span>
+              )}
+            </div>
+          ) : null
+        }
+      />
 
       <p className="visualmente-oculto" aria-live="polite">
         {aviso}
@@ -291,16 +308,7 @@ export default function Editor({ id }: { id: number | null }) {
       )}
 
       {items.length > 0 && (
-        <div className="pie-editor">
-          <div className="pie-total" aria-live="polite">
-            <span className="pie-total-etiqueta">
-              {hayElecciones ? "Total de tu compra, con lo que elegiste" : "Total de tu compra"}
-            </span>
-            <strong className="estimado">{pesos(estimado)}</strong>
-            {ahorro >= 1 && (
-              <span className="ahorro-total">Ahorrás {pesos(ahorro)} frente a lo más caro</span>
-            )}
-          </div>
+        <div className="pie-editor solo-acciones">
           <div className="acciones">
             <button
               type="button"
@@ -454,10 +462,13 @@ function Buscador({
   elegidos,
   onGrupo,
   onTexto,
+  total,
 }: {
   elegidos: Set<string>;
   onGrupo: (g: Grupo, supermercado?: string) => void;
   onTexto: (t: string) => void;
+  /** el total de la compra: va pegado al buscador, que es donde está la vista */
+  total?: ReactNode;
 }) {
   const [q, setQ] = useState("");
   const [grupos, setGrupos] = useState<Grupo[] | null>(null);
@@ -505,17 +516,20 @@ function Buscador({
 
   return (
     <div className="buscador">
-      <label className="caja-busqueda">
-        <span className="visualmente-oculto">Buscar producto</span>
-        <input
-          ref={input}
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscá un producto: leche, arroz 1 kg, yerba…"
-          autoComplete="off"
-        />
-      </label>
+      <div className="barra-busqueda">
+        <label className="caja-busqueda">
+          <span className="visualmente-oculto">Buscar producto</span>
+          <input
+            ref={input}
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscá un producto: leche, arroz 1 kg, yerba…"
+            autoComplete="off"
+          />
+        </label>
+        {total}
+      </div>
       {error && <Aviso tipo="error">{error}</Aviso>}
       {q.trim().length >= 2 && (
         <div className="resultados">
