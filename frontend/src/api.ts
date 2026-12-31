@@ -82,6 +82,14 @@ export interface Resultado {
 const BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 const CLAVE_USUARIO = "listita_usuario";
 
+// crypto.randomUUID solo existe en https o localhost; getRandomValues anda también
+// cuando la app se abre por http desde otra máquina (red local, Tailscale).
+function idAleatorio(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 // Sin cuentas: cada navegador tiene un id anónimo y la API le muestra solo sus listas.
 function usuario(): string {
   let id: string | null = null;
@@ -91,7 +99,7 @@ function usuario(): string {
     /* sin almacenamiento */
   }
   if (!id) {
-    id = crypto.randomUUID().replace(/-/g, "");
+    id = idAleatorio();
     try {
       localStorage.setItem(CLAVE_USUARIO, id);
     } catch {
