@@ -45,7 +45,10 @@ dc() {
 case "$accion" in
   up)
     mkdir -p importar
-    dc up -d --build --remove-orphans
+    # api y scraper usan la misma imagen: se construye una sola vez (desde api)
+    # para que no choquen al construirla en paralelo.
+    dc build api web
+    dc up -d --no-build --remove-orphans
     dc ps
     echo "Listo: http://localhost:${PUERTO_WEB}/"
     ;;
